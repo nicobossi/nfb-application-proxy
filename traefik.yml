@@ -24,3 +24,7 @@ providers:
   docker:
     exposedByDefault: false
     network: proxy 
+
+logs:
+  level: INFO
+  format: json
