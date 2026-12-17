@@ -39,6 +39,14 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
 
+      - name: Diagnóstico SSH (temporal)
+        run: |
+          echo "IP del runner: $(curl -4 -s https://api.ipify.org)"
+          for i in 1 2 3 4 5; do
+            timeout 10 bash -c "</dev/tcp/$VPS_HOST/22" && echo "intento $i: OK" || echo "intento $i: FALLA"
+            sleep 5
+          done
+
       - name: Copiar archivos a la VPS
         run: scp docker-compose.yml traefik.yml "$VPS_USER@$VPS_HOST:$APP_DIR/"
 
