@@ -25,6 +25,8 @@ providers:
     exposedByDefault: false
     network: proxy 
 
-logs:
+ping: {}
+
+log:
   level: INFO
   format: json

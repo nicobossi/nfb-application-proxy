@@ -1,0 +1,56 @@
+name: Despliegue Continuo a Producción
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      APP_DIR: /opt/nfb-application-proxy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reemplazar el email en traefik.yml
+        env:
+          EMAIL: ${{ secrets.ACME_EMAIL }}
+        run: |
+          : "${EMAIL:?Falta el secret ACME_EMAIL}"
+          envsubst '${EMAIL}' < traefik.yml > traefik.tmp
+          mv traefik.tmp traefik.yml
+
+      - name: Configurar SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+      - name: Copiar archivos a la VPS
+        run: scp docker-compose.yml traefik.yml "$VPS_USER@$VPS_HOST:$APP_DIR/"
+
+      - name: Levantar Traefik en la VPS
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" 'bash -s' <<EOF
+          set -euo pipefail
+          cd "$APP_DIR"
+          docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
+          if ! docker compose up -d --force-recreate --remove-orphans --wait --wait-timeout 60; then
+            docker compose logs --tail 50
+            exit 1
+          fi
+          docker compose ps
+          EOF
